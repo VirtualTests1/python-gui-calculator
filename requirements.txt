@@ -1,0 +1,13 @@
+
+---
+
+## 📋 requirements.txt
+
+Since you're using only built-in modules (`tkinter`, `math`, `re`), you technically don’t need a `requirements.txt`. 
+
+But for completeness:
+
+```txt
+
+# requirements.txt
+tkinter  # Usually included with Python
