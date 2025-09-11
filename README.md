@@ -25,7 +25,8 @@ A simple calculator built using Python's Tkinter library. Supports basic arithme
    git clone https://github.com/your-username/python-gui-calculator.git
    cd python-gui-calculator
 
-2.Run the calculator:
+2. Run the calculator:
+    ```bash
     python calculator_gui.py
 
 📸 Screenshot
