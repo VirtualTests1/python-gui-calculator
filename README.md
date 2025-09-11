@@ -29,7 +29,9 @@ A simple calculator built using Python's Tkinter library. Supports basic arithme
     python calculator_gui.py
 
 📸 Screenshot
-![GUI layout](https://github.com/ragul-gowthamps/python-gui-calculator/blob/master/assets/image.png).
+
+![GUI layout]
+(https://github.com/ragul-gowthamps/python-gui-calculator/blob/master/assets/image.png).
 
 🧠 How It Works
 - Expressions are typed using buttons.
