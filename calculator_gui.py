@@ -5,6 +5,7 @@ import re
 import json
 import os
 from datetime import datetime
+import threading
 
 class CalculatorApp:
     def __init__(self, root):
@@ -21,74 +22,151 @@ class CalculatorApp:
         
         # 计算历史
         self.history_file = os.path.join(os.path.dirname(__file__), 'calculator_history.json')
-        self.history = self.load_history()
+        self.history = None  # 延迟加载
         self.last_clipboard_content = None
         
         # 正常模式尺寸
         self.normal_size = (400, 500)
         self.mini_size = (300, 100)
         
+        # 延迟初始化的组件标记
+        self._history_loaded = False
+        self._clipboard_monitoring = False
+        
+        # 创建样式
+        self.setup_styles()
+        
         # 创建UI
         self.create_menu()
         self.create_widgets()
         
-        # 启动剪贴板监控
+        # 延迟加载非关键组件
+        self.root.after(100, self.lazy_initialize)
+    
+    def setup_styles(self):
+        """配置应用程序样式"""
+        style = ttk.Style()
+        
+        # 尝试使用现代主题
+        available_themes = style.theme_names()
+        if 'clam' in available_themes:
+            style.theme_use('clam')
+        elif 'alt' in available_themes:
+            style.theme_use('alt')
+        
+        # 配置按钮样式
+        style.configure('TButton', 
+                       font=('Microsoft YaHei UI', 10),
+                       padding=5)
+        
+        # 配置标签样式
+        style.configure('TLabel', 
+                       font=('Microsoft YaHei UI', 10))
+        
+        # 配置输入框样式
+        style.configure('TEntry', 
+                       font=('Microsoft YaHei UI', 10))
+        
+        # 配置框架样式
+        style.configure('TLabelframe', 
+                       font=('Microsoft YaHei UI', 10, 'bold'))
+        
+        # 配置树形视图样式
+        style.configure('Treeview', 
+                       font=('Microsoft YaHei UI', 9),
+                       rowheight=25)
+        style.configure('Treeview.Heading', 
+                       font=('Microsoft YaHei UI', 10, 'bold'))
+    
+    def lazy_initialize(self):
+        """延迟初始化非关键组件"""
+        def load_history_async():
+            if not self._history_loaded:
+                self.history = self.load_history()
+                self._history_loaded = True
+        
+        # 在后台线程加载历史
+        history_thread = threading.Thread(target=load_history_async, daemon=True)
+        history_thread.start()
+        
+        # 延迟启动剪贴板监控
         if self.clipboard_enabled.get():
-            self.monitor_clipboard()
+            self.root.after(500, self.start_clipboard_monitor)
     
     def create_menu(self):
-        menubar = tk.Menu(self.root)
+        menubar = tk.Menu(self.root, font=('Microsoft YaHei UI', 10))
         self.root.config(menu=menubar)
         
         # 文件菜单
-        file_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="文件", menu=file_menu)
-        file_menu.add_command(label="清除历史", command=self.clear_history)
+        file_menu = tk.Menu(menubar, tearoff=0, font=('Microsoft YaHei UI', 10))
+        menubar.add_cascade(label="📁 文件", menu=file_menu)
+        file_menu.add_command(label="🗑️ 清除历史", command=self.clear_history)
         file_menu.add_separator()
-        file_menu.add_command(label="退出", command=self.root.quit)
+        file_menu.add_command(label="🚪 退出", command=self.root.quit)
         
         # 视图菜单
-        view_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="视图", menu=view_menu)
-        view_menu.add_checkbutton(label="窗口置顶", variable=self.is_topmost, 
+        view_menu = tk.Menu(menubar, tearoff=0, font=('Microsoft YaHei UI', 10))
+        menubar.add_cascade(label="👁️ 视图", menu=view_menu)
+        view_menu.add_checkbutton(label="📌 窗口置顶", variable=self.is_topmost, 
                                    command=self.toggle_topmost)
-        view_menu.add_checkbutton(label="迷你模式", variable=self.is_mini_mode,
+        view_menu.add_checkbutton(label="🔍 迷你模式", variable=self.is_mini_mode,
                                    command=self.toggle_mini_mode)
         
         # 设置菜单
-        settings_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="设置", menu=settings_menu)
-        settings_menu.add_checkbutton(label="剪贴板自动粘贴", variable=self.clipboard_enabled,
+        settings_menu = tk.Menu(menubar, tearoff=0, font=('Microsoft YaHei UI', 10))
+        menubar.add_cascade(label="⚙️ 设置", menu=settings_menu)
+        settings_menu.add_checkbutton(label="📋 剪贴板自动粘贴", variable=self.clipboard_enabled,
                                        command=self.toggle_clipboard_monitor)
-        settings_menu.add_checkbutton(label="自动复制结果", variable=self.auto_copy_result)
+        settings_menu.add_checkbutton(label="📋 自动复制结果", variable=self.auto_copy_result)
         
-        # 工具菜单
-        tools_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="工具", menu=tools_menu)
-        tools_menu.add_command(label="显示历史", command=self.show_history_window)
-        tools_menu.add_command(label="自然语言计算", command=self.show_nlp_window)
-        tools_menu.add_command(label="批量计算", command=self.show_batch_calc_window)
+        # 工具菜单 - 添加分隔和图标
+        tools_menu = tk.Menu(menubar, tearoff=0, font=('Microsoft YaHei UI', 10))
+        menubar.add_cascade(label="🛠️ 工具", menu=tools_menu)
+        
+        # 历史管理组
+        tools_menu.add_command(label="📜 显示历史", command=self.show_history_window)
+        tools_menu.add_command(label="📊 批量计算", command=self.show_batch_calc_window)
+        tools_menu.add_separator()
+        
+        # 高级功能组
+        tools_menu.add_command(label="💬 自然语言计算", command=self.show_nlp_window)
+        
+        # 帮助菜单
+        help_menu = tk.Menu(menubar, tearoff=0, font=('Microsoft YaHei UI', 10))
+        menubar.add_cascade(label="❓ 帮助", menu=help_menu)
+        help_menu.add_command(label="📖 使用说明", command=self.show_help)
+        help_menu.add_separator()
+        help_menu.add_command(label="ℹ️ 关于", command=self.show_about)
     
     def create_widgets(self):
-        # 主容器
-        self.main_frame = ttk.Frame(self.root)
-        self.main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        # 主容器 - 使用网格布局
+        self.main_frame = ttk.Frame(self.root, padding="10")
+        self.main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        # 输入框
+        # 配置主窗口网格权重
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        
+        # 配置主框架网格
+        self.main_frame.columnconfigure(0, weight=1)
+        self.main_frame.rowconfigure(1, weight=1)  # 按钮区域可伸缩
+        
+        # 输入框区域
         entry_frame = ttk.Frame(self.main_frame)
-        entry_frame.pack(fill=tk.X, pady=(0, 10))
+        entry_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        entry_frame.columnconfigure(0, weight=1)
         
         self.entry_text = tk.StringVar()
         self.entry = ttk.Entry(entry_frame, textvariable=self.entry_text, 
-                                font=("Arial", 20), justify="right")
-        self.entry.pack(fill=tk.X, ipady=10)
+                                font=("Consolas", 20), justify="right")
+        self.entry.grid(row=0, column=0, sticky=(tk.W, tk.E), ipady=10)
         
         # 按钮框架
         buttons_frame = ttk.Frame(self.main_frame)
-        buttons_frame.pack(fill=tk.BOTH, expand=True)
+        buttons_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        # 配置网格权重
-        for i in range(7):
+        # 配置网格权重 - 6行5列
+        for i in range(6):
             buttons_frame.rowconfigure(i, weight=1)
         for j in range(5):
             buttons_frame.columnconfigure(j, weight=1)
@@ -138,8 +216,9 @@ class CalculatorApp:
         # 状态栏
         self.status_var = tk.StringVar(value="就绪")
         status_bar = ttk.Label(self.main_frame, textvariable=self.status_var, 
-                                relief=tk.SUNKEN, anchor=tk.W)
-        status_bar.pack(fill=tk.X, pady=(10, 0))
+                                relief=tk.SUNKEN, anchor=tk.W, 
+                                font=('Microsoft YaHei UI', 9))
+        status_bar.grid(row=2, column=0, sticky=(tk.W, tk.E), pady=(10, 0))
         
         # 保存迷你模式和正常模式的小部件引用
         self.normal_widgets = [self.main_frame]
@@ -227,8 +306,14 @@ class CalculatorApp:
             self.status_var.set("计算错误")
     
     # 剪贴板功能
+    def start_clipboard_monitor(self):
+        if not self._clipboard_monitoring and self.clipboard_enabled.get():
+            self._clipboard_monitoring = True
+            self.monitor_clipboard()
+    
     def monitor_clipboard(self):
         if not self.clipboard_enabled.get():
+            self._clipboard_monitoring = False
             return
         
         try:
@@ -272,7 +357,7 @@ class CalculatorApp:
     
     def toggle_clipboard_monitor(self):
         if self.clipboard_enabled.get():
-            self.monitor_clipboard()
+            self.start_clipboard_monitor()
             self.status_var.set("剪贴板监控已启用")
         else:
             self.status_var.set("剪贴板监控已禁用")
@@ -290,11 +375,15 @@ class CalculatorApp:
     def save_history(self):
         try:
             with open(self.history_file, 'w', encoding='utf-8') as f:
-                json.dump(self.history, f, ensure_ascii=False, indent=2)
+                json.dump(self.history if self.history else [], f, ensure_ascii=False, indent=2)
         except Exception as e:
             print(f"保存历史失败: {e}")
     
     def add_to_history(self, expression, result):
+        # 确保历史已加载
+        if self.history is None:
+            self.history = self.load_history()
+        
         history_item = {
             'expression': expression,
             'result': result,
@@ -310,71 +399,105 @@ class CalculatorApp:
     
     def clear_history(self):
         if messagebox.askyesno("确认", "确定要清除所有计算历史吗？"):
-            self.history = []
+            if self.history is None:
+                self.history = []
+            else:
+                self.history.clear()
             self.save_history()
             self.status_var.set("历史已清除")
     
     def show_history_window(self):
+        # 确保历史已加载
+        if self.history is None:
+            self.history = self.load_history()
+        
         history_win = tk.Toplevel(self.root)
         history_win.title("计算历史")
-        history_win.geometry("500x400")
+        history_win.geometry("600x450")
+        history_win.minsize(500, 400)
         history_win.transient(self.root)
         
-        # 搜索框
-        search_frame = ttk.Frame(history_win)
-        search_frame.pack(fill=tk.X, padx=10, pady=10)
+        # 配置窗口网格
+        history_win.columnconfigure(0, weight=1)
+        history_win.rowconfigure(1, weight=1)  # 树视图可伸缩
         
-        ttk.Label(search_frame, text="搜索:").pack(side=tk.LEFT)
+        # 搜索框区域
+        search_frame = ttk.Frame(history_win, padding="10")
+        search_frame.grid(row=0, column=0, sticky=(tk.W, tk.E))
+        search_frame.columnconfigure(1, weight=1)  # 输入框可伸缩
+        
+        ttk.Label(search_frame, text="🔍 搜索:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        
         search_var = tk.StringVar()
         search_entry = ttk.Entry(search_frame, textvariable=search_var)
-        search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
+        search_entry.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(0, 5))
+        
         ttk.Button(search_frame, text="搜索", 
-                  command=lambda: self.filter_history(history_tree, search_var.get())).pack(side=tk.LEFT)
+                  command=lambda: self.filter_history(history_tree, search_var.get())).grid(row=0, column=2, padx=(0, 5))
         ttk.Button(search_frame, text="重置",
-                  command=lambda: self.refresh_history_tree(history_tree)).pack(side=tk.LEFT, padx=5)
+                  command=lambda: self.refresh_history_tree(history_tree)).grid(row=0, column=3)
+        
+        # 历史列表区域
+        tree_frame = ttk.Frame(history_win, padding="10")
+        tree_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        tree_frame.columnconfigure(0, weight=1)
+        tree_frame.rowconfigure(0, weight=1)
         
         # 历史列表
         columns = ('timestamp', 'expression', 'result')
-        history_tree = ttk.Treeview(history_win, columns=columns, show='headings', height=15)
+        history_tree = ttk.Treeview(tree_frame, columns=columns, show='headings', height=15)
         
-        history_tree.heading('timestamp', text='时间')
-        history_tree.heading('expression', text='表达式')
-        history_tree.heading('result', text='结果')
+        history_tree.heading('timestamp', text='⏰ 时间')
+        history_tree.heading('expression', text='📝 表达式')
+        history_tree.heading('result', text='📊 结果')
         
-        history_tree.column('timestamp', width=150)
-        history_tree.column('expression', width=200)
-        history_tree.column('result', width=100)
+        history_tree.column('timestamp', width=150, minwidth=140)
+        history_tree.column('expression', width=280, minwidth=150)
+        history_tree.column('result', width=120, minwidth=80)
         
-        history_tree.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+        history_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
         # 添加滚动条
-        scrollbar = ttk.Scrollbar(history_win, orient=tk.VERTICAL, command=history_tree.yview)
-        history_tree.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        scrollbar_y = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=history_tree.yview)
+        scrollbar_x = ttk.Scrollbar(tree_frame, orient=tk.HORIZONTAL, command=history_tree.xview)
+        history_tree.configure(yscrollcommand=scrollbar_y.set, xscrollcommand=scrollbar_x.set)
+        scrollbar_y.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        scrollbar_x.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
         # 填充历史数据
         self.refresh_history_tree(history_tree)
         
         # 按钮框架
-        btn_frame = ttk.Frame(history_win)
-        btn_frame.pack(fill=tk.X, padx=10, pady=10)
+        btn_frame = ttk.Frame(history_win, padding="10")
+        btn_frame.grid(row=2, column=0, sticky=(tk.W, tk.E))
         
-        ttk.Button(btn_frame, text="复用公式", 
+        ttk.Button(btn_frame, text="📝 复用公式", 
                   command=lambda: self.reuse_formula(history_tree)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="复制结果",
+        ttk.Button(btn_frame, text="📋 复制结果",
                   command=lambda: self.copy_history_result(history_tree)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="批量计算",
+        ttk.Button(btn_frame, text="📊 批量计算",
                   command=lambda: self.batch_calculate_from_history(history_tree)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="删除选中",
+        ttk.Button(btn_frame, text="🗑️ 删除选中",
                   command=lambda: self.delete_history_item(history_tree)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="❌ 关闭",
+                  command=history_win.destroy).pack(side=tk.RIGHT, padx=5)
         
         # 双击复用
         history_tree.bind('<Double-1>', lambda e: self.reuse_formula(history_tree))
+        # 回车键复用
+        history_tree.bind('<Return>', lambda e: self.reuse_formula(history_tree))
+        
+        # 设置焦点
+        search_entry.focus_set()
     
     def refresh_history_tree(self, tree):
         # 清空现有项
         for item in tree.get_children():
             tree.delete(item)
+        
+        # 确保历史已加载
+        if self.history is None:
+            self.history = self.load_history()
         
         # 添加所有历史
         for item in self.history:
@@ -387,6 +510,10 @@ class CalculatorApp:
     def filter_history(self, tree, keyword):
         for item in tree.get_children():
             tree.delete(item)
+        
+        # 确保历史已加载
+        if self.history is None:
+            self.history = self.load_history()
         
         keyword = keyword.lower()
         for item in self.history:
@@ -428,18 +555,31 @@ class CalculatorApp:
             messagebox.showwarning("提示", "请先选择一条历史记录")
             return
         
-        item = tree.item(selected[0])
-        timestamp = item['values'][0]
-        expression = item['values'][1]
+        if not messagebox.askyesno("确认", "确定要删除选中的历史记录吗？"):
+            return
+        
+        # 确保历史已加载
+        if self.history is None:
+            self.history = self.load_history()
+        
+        items_to_delete = []
+        for item_id in selected:
+            item = tree.item(item_id)
+            timestamp = item['values'][0]
+            expression = item['values'][1]
+            items_to_delete.append((timestamp, expression))
         
         # 从历史列表中删除
         self.history = [h for h in self.history 
-                       if not (h.get('timestamp') == timestamp and h.get('expression') == expression)]
+                       if not any(h.get('timestamp') == ts and h.get('expression') == expr 
+                                  for ts, expr in items_to_delete)]
         self.save_history()
         
         # 从树中删除
-        tree.delete(selected[0])
-        self.status_var.set("已删除历史记录")
+        for item_id in selected:
+            tree.delete(item_id)
+        
+        self.status_var.set(f"已删除 {len(selected)} 条历史记录")
     
     # 批量计算
     def batch_calculate_from_history(self, tree):
@@ -458,44 +598,65 @@ class CalculatorApp:
     def show_batch_calc_window(self, initial_expressions=None):
         batch_win = tk.Toplevel(self.root)
         batch_win.title("批量计算")
-        batch_win.geometry("600x450")
+        batch_win.geometry("700x500")
+        batch_win.minsize(600, 400)
         batch_win.transient(self.root)
         
+        # 配置窗口网格
+        batch_win.columnconfigure(0, weight=1)
+        batch_win.rowconfigure(1, weight=1)  # 输入区域可伸缩
+        batch_win.rowconfigure(3, weight=1)  # 结果区域可伸缩
+        
         # 说明标签
-        ttk.Label(batch_win, text="每行输入一个表达式，点击开始计算:").pack(anchor=tk.W, padx=10, pady=5)
+        ttk.Label(batch_win, text="📝 每行输入一个表达式，点击开始计算:", 
+                  font=('Microsoft YaHei UI', 10, 'bold')).grid(
+                      row=0, column=0, sticky=tk.W, padx=10, pady=(10, 5))
         
         # 输入区域
-        input_frame = ttk.Frame(batch_win)
-        input_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+        input_frame = ttk.LabelFrame(batch_win, text="输入表达式", padding="10")
+        input_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=10, pady=5)
+        input_frame.columnconfigure(0, weight=1)
+        input_frame.rowconfigure(0, weight=1)
         
-        text_widget = tk.Text(input_frame, width=60, height=10, font=("Consolas", 10))
-        text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        text_widget = tk.Text(input_frame, width=60, height=8, font=("Consolas", 10),
+                             wrap=tk.WORD)
+        text_widget.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        scroll_y = ttk.Scrollbar(input_frame, orient=tk.VERTICAL, command=text_widget.yview)
-        text_widget.configure(yscrollcommand=scroll_y.set)
-        scroll_y.pack(side=tk.RIGHT, fill=tk.Y)
+        scroll_y_input = ttk.Scrollbar(input_frame, orient=tk.VERTICAL, command=text_widget.yview)
+        scroll_x_input = ttk.Scrollbar(input_frame, orient=tk.HORIZONTAL, command=text_widget.xview)
+        text_widget.configure(yscrollcommand=scroll_y_input.set, xscrollcommand=scroll_x_input.set)
+        scroll_y_input.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        scroll_x_input.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
         # 填充初始表达式
         if initial_expressions:
             text_widget.insert('1.0', '\n'.join(initial_expressions))
         
+        # 按钮区域
+        btn_frame = ttk.Frame(batch_win)
+        btn_frame.grid(row=2, column=0, sticky=(tk.W, tk.E), padx=10, pady=5)
+        
         # 结果显示
-        ttk.Label(batch_win, text="计算结果:").pack(anchor=tk.W, padx=10, pady=5)
+        ttk.Label(batch_win, text="📊 计算结果:", 
+                  font=('Microsoft YaHei UI', 10, 'bold')).grid(
+                      row=3, column=0, sticky=tk.W, padx=10, pady=(10, 5))
         
-        result_frame = ttk.Frame(batch_win)
-        result_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+        result_frame = ttk.LabelFrame(batch_win, text="计算结果", padding="10")
+        result_frame.grid(row=4, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=10, pady=5)
+        result_frame.columnconfigure(0, weight=1)
+        result_frame.rowconfigure(0, weight=1)
         
-        result_text = tk.Text(result_frame, width=60, height=8, font=("Consolas", 10), state=tk.DISABLED)
-        result_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        result_text = tk.Text(result_frame, width=60, height=8, font=("Consolas", 10), 
+                              state=tk.DISABLED, wrap=tk.WORD)
+        result_text.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        result_scroll = ttk.Scrollbar(result_frame, orient=tk.VERTICAL, command=result_text.yview)
-        result_text.configure(yscrollcommand=result_scroll.set)
-        result_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        result_scroll_y = ttk.Scrollbar(result_frame, orient=tk.VERTICAL, command=result_text.yview)
+        result_scroll_x = ttk.Scrollbar(result_frame, orient=tk.HORIZONTAL, command=result_text.xview)
+        result_text.configure(yscrollcommand=result_scroll_y.set, xscrollcommand=result_scroll_x.set)
+        result_scroll_y.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        result_scroll_x.grid(row=1, column=0, sticky=(tk.W, tk.E))
         
         # 按钮
-        btn_frame = ttk.Frame(batch_win)
-        btn_frame.pack(fill=tk.X, padx=10, pady=10)
-        
         def do_batch_calc():
             input_text = text_widget.get('1.0', tk.END).strip()
             if not input_text:
@@ -545,10 +706,15 @@ class CalculatorApp:
             result_text.insert('1.0', '\n'.join(results))
             result_text.configure(state=tk.DISABLED)
         
-        ttk.Button(btn_frame, text="开始计算", command=do_batch_calc).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="清空", command=lambda: text_widget.delete('1.0', tk.END)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="复制结果", 
+        ttk.Button(btn_frame, text="▶️ 开始计算", command=do_batch_calc).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="🗑️ 清空", command=lambda: text_widget.delete('1.0', tk.END)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="📋 复制结果", 
                   command=lambda: self.copy_text_widget(result_text)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="❌ 关闭", 
+                  command=batch_win.destroy).pack(side=tk.RIGHT, padx=5)
+        
+        # 设置焦点
+        text_widget.focus_set()
     
     def copy_text_widget(self, widget):
         content = widget.get('1.0', tk.END).strip()
@@ -573,26 +739,34 @@ class CalculatorApp:
     
     def switch_to_mini_mode(self):
         # 隐藏主界面
-        self.main_frame.pack_forget()
+        self.main_frame.grid_forget()
         
         # 创建迷你界面
-        self.mini_frame = ttk.Frame(self.root)
-        self.mini_frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.mini_frame = ttk.Frame(self.root, padding="5")
+        self.mini_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 配置迷你框架网格
+        self.mini_frame.columnconfigure(0, weight=1)
+        self.mini_frame.rowconfigure(0, weight=1)
+        self.mini_frame.rowconfigure(1, weight=1)
         
         # 迷你模式显示
         mini_entry = ttk.Entry(self.mini_frame, textvariable=self.entry_text,
-                                font=("Arial", 16), justify="right")
-        mini_entry.pack(fill=tk.X, ipady=5, pady=5)
+                                font=("Consolas", 16), justify="right")
+        mini_entry.grid(row=0, column=0, columnspan=4, sticky=(tk.W, tk.E), ipady=5, pady=5)
         
         # 迷你按钮行
-        btn_row = ttk.Frame(self.mini_frame)
-        btn_row.pack(fill=tk.X)
+        ttk.Button(self.mini_frame, text="C", width=8, command=self.clear).grid(
+            row=1, column=0, padx=2, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(self.mini_frame, text="=", width=8, command=self.calculate).grid(
+            row=1, column=1, padx=2, pady=2, sticky=(tk.W, tk.E))
+        ttk.Button(self.mini_frame, text="退出迷你", width=10, 
+                  command=lambda: self.exit_mini_mode()).grid(
+                      row=1, column=3, padx=2, pady=2, sticky=(tk.W, tk.E))
         
-        # 只保留必要按钮
-        ttk.Button(btn_row, text="C", width=5, command=self.clear).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row, text="=", width=5, command=self.calculate).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row, text="退出迷你", width=10, 
-                  command=lambda: self.exit_mini_mode()).pack(side=tk.RIGHT, padx=2)
+        # 配置列权重
+        for i in range(4):
+            self.mini_frame.columnconfigure(i, weight=1)
         
         # 调整窗口大小
         self.root.geometry(f"{self.mini_size[0]}x{self.mini_size[1]}")
@@ -605,9 +779,11 @@ class CalculatorApp:
     
     def switch_to_normal_mode(self):
         if hasattr(self, 'mini_frame'):
-            self.mini_frame.pack_forget()
+            self.mini_frame.grid_forget()
+            delattr(self, 'mini_frame')
         
-        self.main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        # 重新配置主框架
+        self.main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         self.root.geometry(f"{self.normal_size[0]}x{self.normal_size[1]}")
         self.status_var.set("正常模式")
     
@@ -619,10 +795,25 @@ class CalculatorApp:
     def show_nlp_window(self):
         nlp_win = tk.Toplevel(self.root)
         nlp_win.title("自然语言计算")
-        nlp_win.geometry("500x350")
+        nlp_win.geometry("600x500")
+        nlp_win.minsize(500, 400)
         nlp_win.transient(self.root)
         
-        ttk.Label(nlp_win, text="输入中文描述，例如：", font=("Arial", 10, "bold")).pack(anchor=tk.W, padx=10, pady=5)
+        # 配置窗口网格
+        nlp_win.columnconfigure(0, weight=1)
+        nlp_win.rowconfigure(2, weight=1)  # 输入区域
+        nlp_win.rowconfigure(4, weight=1)  # 结果区域
+        
+        # 标题
+        ttk.Label(nlp_win, text="💬 自然语言计算", 
+                  font=('Microsoft YaHei UI', 12, 'bold')).grid(
+                      row=0, column=0, sticky=tk.W, padx=15, pady=(15, 10))
+        
+        # 示例说明
+        example_frame = ttk.LabelFrame(nlp_win, text="使用示例", padding="10")
+        example_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), padx=15, pady=5)
+        example_frame.columnconfigure(0, weight=1)
+        example_frame.columnconfigure(1, weight=1)
         
         examples = [
             "123加456等于多少",
@@ -633,29 +824,38 @@ class CalculatorApp:
             "sin(30度)等于多少"
         ]
         
-        example_frame = ttk.Frame(nlp_win)
-        example_frame.pack(fill=tk.X, padx=10)
-        for ex in examples:
-            ttk.Label(example_frame, text=f"• {ex}", font=("Arial", 9)).pack(anchor=tk.W)
+        for i, ex in enumerate(examples):
+            col = i % 2
+            row = i // 2
+            ttk.Label(example_frame, text=f"• {ex}", 
+                      font=('Microsoft YaHei UI', 9)).grid(
+                          row=row, column=col, sticky=tk.W, padx=5, pady=2)
         
-        ttk.Label(nlp_win, text="\n请输入您的问题:", font=("Arial", 10, "bold")).pack(anchor=tk.W, padx=10, pady=5)
+        # 输入区域
+        input_frame = ttk.LabelFrame(nlp_win, text="请输入您的问题", padding="10")
+        input_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=15, pady=5)
+        input_frame.columnconfigure(0, weight=1)
+        input_frame.rowconfigure(0, weight=1)
         
-        # 输入框
-        input_frame = ttk.Frame(nlp_win)
-        input_frame.pack(fill=tk.X, padx=10, pady=5)
-        
-        nlp_entry = ttk.Entry(input_frame, font=("Arial", 12))
-        nlp_entry.pack(fill=tk.X, ipady=5)
+        nlp_entry = ttk.Entry(input_frame, font=("Microsoft YaHei UI", 12))
+        nlp_entry.grid(row=0, column=0, sticky=(tk.W, tk.E), ipady=8)
         nlp_entry.focus_set()
         
+        # 按钮区域
+        btn_frame = ttk.Frame(nlp_win)
+        btn_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), padx=15, pady=10)
+        
         # 结果显示
-        result_frame = ttk.LabelFrame(nlp_win, text="解析结果", padding=10)
-        result_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        result_frame = ttk.LabelFrame(nlp_win, text="解析结果", padding="10")
+        result_frame.grid(row=4, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=15, pady=5)
+        result_frame.columnconfigure(0, weight=1)
+        result_frame.rowconfigure(0, weight=1)
         
         result_var = tk.StringVar(value="等待输入...")
         result_label = ttk.Label(result_frame, textvariable=result_var, 
-                                  font=("Arial", 12), wraplength=450)
-        result_label.pack(fill=tk.BOTH, expand=True)
+                                  font=("Microsoft YaHei UI", 11), wraplength=550,
+                                  justify=tk.LEFT)
+        result_label.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
         def process_nlp():
             text = nlp_entry.get().strip()
@@ -677,19 +877,26 @@ class CalculatorApp:
         nlp_entry.bind('<Return>', on_enter)
         
         # 按钮
-        btn_frame = ttk.Frame(nlp_win)
-        btn_frame.pack(fill=tk.X, padx=10, pady=10)
-        
-        ttk.Button(btn_frame, text="解析计算", command=process_nlp).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="清空", command=lambda: nlp_entry.delete(0, tk.END)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="复制结果", 
+        ttk.Button(btn_frame, text="▶️ 解析计算", command=process_nlp).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="🗑️ 清空", command=lambda: [
+            nlp_entry.delete(0, tk.END),
+            result_var.set("等待输入...")
+        ]).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="📋 复制结果", 
                   command=lambda: self.copy_to_clipboard(result_var.get())).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="❌ 关闭", 
+                  command=nlp_win.destroy).pack(side=tk.RIGHT, padx=5)
+        
+        # 底部状态栏
+        ttk.Label(nlp_win, text="提示: 按 Enter 键快速计算", 
+                  font=('Microsoft YaHei UI', 9), foreground='gray').grid(
+                      row=5, column=0, sticky=tk.W, padx=15, pady=(5, 15))
     
     def parse_natural_language(self, text):
         text = text.lower()
         
         # 去除常见前缀
-        prefixes = ['请问', '计算', '帮我算一下', '告诉我', '等于多少', '是多少', '的结果', '等于', '是']
+        prefixes = ['请问', '计算', '帮我算一下', '告诉我', '等于多少', '是多少', '的结果', '等于', '是', '呢', '啊', '?']
         for prefix in prefixes:
             text = text.replace(prefix, '')
         
@@ -791,10 +998,96 @@ class CalculatorApp:
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
             self.status_var.set("已复制到剪贴板")
+    
+    # 帮助和关于
+    def show_help(self):
+        help_win = tk.Toplevel(self.root)
+        help_win.title("使用说明")
+        help_win.geometry("500x400")
+        help_win.minsize(400, 300)
+        help_win.transient(self.root)
+        
+        # 配置窗口网格
+        help_win.columnconfigure(0, weight=1)
+        help_win.rowconfigure(0, weight=1)
+        
+        # 帮助文本
+        help_text = """
+📖 智能计算器 使用说明
+
+🔢 基本运算:
+• 支持 +, -, ×, ÷, %, ^(幂运算)
+• 支持 √(平方根), ∛(立方根)
+• 支持 sin, cos, tan 三角函数
+
+📋 剪贴板功能:
+• 复制数字或表达式会自动粘贴到输入框
+• 计算结果自动复制到剪贴板
+• 可在设置菜单中启用/禁用
+
+📜 历史记录:
+• 自动保存最近100条计算记录
+• 支持搜索、复用、批量计算
+• 双击记录可快速复用公式
+
+👁️ 视图选项:
+• 窗口置顶: 计算器始终在最上层
+• 迷你模式: 缩小为紧凑的迷你条
+
+💬 自然语言计算:
+• 支持用中文描述计算需求
+• 例如: "123加456等于多少"
+• 例如: "100的百分之二十"
+
+⌨️ 快捷键:
+• Enter: 计算(在部分窗口)
+• 双击历史记录: 复用公式
+        """
+        
+        # 创建带滚动条的文本框
+        text_frame = ttk.Frame(help_win, padding="10")
+        text_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        text_frame.columnconfigure(0, weight=1)
+        text_frame.rowconfigure(0, weight=1)
+        
+        text_widget = tk.Text(text_frame, font=('Microsoft YaHei UI', 10), 
+                              wrap=tk.WORD, state=tk.DISABLED)
+        text_widget.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        scrollbar = ttk.Scrollbar(text_frame, orient=tk.VERTICAL, command=text_widget.yview)
+        text_widget.configure(yscrollcommand=scrollbar.set)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        
+        # 插入文本
+        text_widget.configure(state=tk.NORMAL)
+        text_widget.insert('1.0', help_text)
+        text_widget.configure(state=tk.DISABLED)
+        
+        # 关闭按钮
+        ttk.Button(help_win, text="关闭", command=help_win.destroy).grid(
+            row=1, column=0, pady=10)
+    
+    def show_about(self):
+        messagebox.showinfo(
+            "关于 智能计算器",
+            "智能计算器 v2.0\n\n"
+            "功能特性:\n"
+            "• 智能剪贴板联动\n"
+            "• 计算历史记录管理\n"
+            "• 自然语言计算\n"
+            "• 批量计算\n"
+            "• 窗口置顶与迷你模式\n\n"
+            "基于 Python Tkinter 开发\n"
+            "© 2024 智能计算器"
+        )
 
 
 def main():
     root = tk.Tk()
+    
+    # 设置应用程序图标（如果有的话）
+    # root.iconbitmap('calculator.ico')
+    
     app = CalculatorApp(root)
     root.mainloop()
 
