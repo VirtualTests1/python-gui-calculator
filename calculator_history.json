@@ -1,0 +1,17 @@
+[
+  {
+    "expression": "sin(1)",
+    "result": "0.8414709848078965",
+    "timestamp": "2026-04-29 19:59:51"
+  },
+  {
+    "expression": "12/3",
+    "result": "4",
+    "timestamp": "2026-04-29 19:59:01"
+  },
+  {
+    "expression": "1+2",
+    "result": "3",
+    "timestamp": "2026-04-29 19:54:38"
+  }
+]
